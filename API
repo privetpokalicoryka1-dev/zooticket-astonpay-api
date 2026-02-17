@@ -1,0 +1,286 @@
+openapi: 3.0.0
+info:
+  title: AstonPay API
+  description: |
+    API платежного шлюза "AstonPay", предназначенного для интеграции с системой онлайн-продажи билетов ZooTicket. 
+  version: "1.0.0"
+
+servers:
+  - url: https://api.astonpay.com/v1
+    description: Production Server
+
+tags:
+  - name: Payments
+    description: Операции, связанные с созданием и получением информации о платежах.
+  - name: Refunds
+    description: Операции по возврату денежных средств.
+
+paths:
+  /payments:
+    post:
+      tags:
+        - Payments
+      summary: Создать платежную сессию
+      description: |
+        Метод используется системой ZooTicket для инициации процесса оплаты заказа.
+        В ответ на успешный запрос система получает уникальный идентификатор платежа и ссылку 
+        на платежную страницу, на которую необходимо перенаправить пользователя.
+      operationId: createPayment
+      requestBody:
+        description: Данные для создания нового платежа.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PaymentCreationRequest'
+      responses:
+        '200':
+          description: Платежная сессия успешно создана. Возвращается ссылка для перенаправления пользователя.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentCreationResponse'
+        '400':
+          description: Ошибка валидации. Неверные или отсутствующие параметры.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /payments/{paymentId}:
+    get:
+      tags:
+        - Payments
+      summary: Получить информацию о платеже
+      description: Метод позволяет системе ZooTicket в любой момент запросить актуальный статус платежа по его уникальному идентификатору.
+      operationId: getPaymentById
+      parameters:
+        - name: paymentId
+          in: path
+          required: true
+          description: Уникальный идентификатор платежа.
+          schema:
+            type: string
+            format: uuid
+            example: "27b7b752-322b-4217-a169-d419515a443e"
+      responses:
+        '200':
+          description: Успешный ответ с информацией о платеже.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentObject'
+        '404':
+          description: Платеж с указанным ID не найден.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+  
+  /refunds:
+    post:
+      tags:
+        - Refunds
+      summary: Инициировать возврат средств
+      description: |
+        Метод используется для выполнения полного или частичного возврата средств по ранее успешному платежу. 
+      operationId: createRefund
+      requestBody:
+        description: Данные для создания возврата.
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefundCreationRequest'
+      responses:
+        '200':
+          description: Запрос на возврат успешно принят в обработку.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RefundCreationResponse'
+        '400':
+          description: Ошибка в запросе.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+components:
+  schemas:
+    PaymentCreationRequest:
+      type: object
+      description: Тело запроса на создание платежа.
+      required:
+        - orderId
+        - amount
+        - currency
+        - successUrl
+        - failUrl
+        - callbackUrl
+      properties:
+        orderId:
+          type: string
+          description: Уникальный идентификатор заказа в системе ZooTicket.
+          example: "ZOO-ORDER-12345"
+        amount:
+          type: integer
+          format: int64
+          description: Сумма платежа в минимальных единицах валюты.
+          example: 255050 # 2550.50 RUB
+        currency:
+          type: string
+          description: Трехбуквенный код валюты.
+          example: "RUB"
+        description:
+          type: string
+          description: Описание заказа для пользователя.
+          example: "Семейный билет (2 взрослых, 1 детский) на 18.02.2026"
+        successUrl:
+          type: string
+          format: uri
+          description: URL для перенаправления пользователя после успешной оплаты.
+          example: "https://zooticket.example.com/order/success/ZOO-ORDER-12345"
+        failUrl:
+          type: string
+          format: uri
+          description: URL для перенаправления пользователя в случае ошибки или отмены.
+          example: "https://zooticket.example.com/order/fail/ZOO-ORDER-12345"
+        callbackUrl:
+          type: string
+          format: uri
+          description: URL для получения асинхронных уведомлений о статусе платежа.
+          example: "https://zooticket.example.com/api/payment-callback"
+          
+    PaymentCreationResponse:
+      type: object
+      description: Ответ на успешное создание платежной сессии.
+      required:
+        - paymentId
+        - paymentUrl
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+          description: Уникальный идентификатор, сгенерированный платежным шлюзом.
+          example: "27b7b752-322b-4217-a169-d419515a443e"
+        paymentUrl:
+          type: string
+          format: uri
+          description: Ссылка на страницу оплаты, на которую следует перенаправить пользователя.
+          example: "https://pay.astonpay.com/form/27b7b752-322b-4217-a169-d419515a443e"
+
+    PaymentObject:
+      type: object
+      description: Полная информация о платеже.
+      required:
+        - paymentId
+        - orderId
+        - status
+        - amount
+        - currency
+        - createdAt
+        - updatedAt
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+          description: Идентификатор платежа.
+          example: "27b7b752-322b-4217-a169-d419515a443e"
+        orderId:
+          type: string
+          description: Идентификатор заказа из системы ZooTicket.
+          example: "ZOO-ORDER-12345"
+        status:
+          type: string
+          description: Текущий статус платежа.
+          enum: [pending, succeeded, failed, refunded]
+          example: "succeeded"
+        amount:
+          type: integer
+          format: int64
+          description: Сумма платежа в копейках.
+          example: 255050
+        currency:
+          type: string
+          example: "RUB"
+        createdAt:
+          type: string
+          format: date-time
+          description: Дата и время создания платежа.
+          example: "2026-02-17T10:00:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          description: Дата и время последнего обновления статуса.
+          example: "2026-02-17T10:05:12Z"
+
+    RefundCreationRequest:
+      type: object
+      description: Тело запроса на создание возврата.
+      required:
+        - paymentId
+      properties:
+        paymentId:
+          type: string
+          format: uuid
+          description: Идентификатор исходного платежа, по которому нужно выполнить возврат.
+          example: "27b7b752-322b-4217-a169-d419515a443e"
+        amount:
+          type: integer
+          format: int64
+          description: Сумма для возврата в копейках. Если не указан, выполняется полный возврат.
+          example: 100000
+        reason:
+          type: string
+          description: Причина возврата.
+          example: "Отмена заказа клиентом"
+
+    RefundCreationResponse:
+      type: object
+      description: Ответ на запрос создания возврата.
+      required:
+        - refundId
+        - paymentId
+        - status
+        - amount
+      properties:
+        refundId:
+          type: string
+          format: uuid
+          description: Уникальный идентификатор операции возврата.
+          example: "8a9f0e11-7f91-4d43-9836-c1f543f0de24"
+        paymentId:
+          type: string
+          format: uuid
+          description: Идентификатор исходного платежа.
+          example: "27b7b752-322b-4217-a169-d419515a443e"
+        status:
+          type: string
+          description: Начальный статус возврата.
+          example: "processing"
+        amount:
+          type: integer
+          format: int64
+          description: Сумма, запрошенная к возврату.
+          example: 100000
+        reason:
+          type: string
+          description: Причина возврата.
+          example: "Отмена заказа клиентом"
+
+    ErrorResponse:
+      type: object
+      description: Стандартная структура ответа об ошибке.
+      required:
+        - errorCode
+        - message
+      properties:
+        errorCode:
+          type: string
+          description: Машиночитаемый код ошибки.
+          example: "INVALID_PARAMETER"
+        message:
+          type: string
+          description: Человекочитаемое описание ошибки.
+          example: "Parameter 'amount' must be a positive integer."
